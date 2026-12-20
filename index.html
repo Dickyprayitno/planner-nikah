@@ -100,6 +100,11 @@ dialog h2{color:var(--maroon);margin-bottom:12px;font-size:20px}
 textarea.big{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monospace}
 .muted{color:var(--mute)}
 @media (max-width:560px){.ff{grid-template-columns:1fr}}
+.lamp{margin:12px 0 4px}.lamp .lh{font-weight:600;margin-bottom:6px}.lg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.lt{position:relative;width:84px;height:84px;border-radius:10px;overflow:hidden;border:1px solid var(--line);background:#fff}.lt img{width:100%;height:100%;object-fit:cover;cursor:zoom-in;display:block}
+.lt .x{position:absolute;top:2px;right:2px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:16px;line-height:1;cursor:pointer}
+.lbtn{display:inline-block;cursor:pointer}a.clip{text-decoration:none;font-size:12px;background:var(--cream-2);border-radius:8px;padding:1px 6px;color:var(--maroon)}
+#vw{width:min(720px,96vw);max-height:92vh;overflow:auto;padding:12px;border:0;border-radius:14px}#vw img{width:100%;height:auto;display:block;margin-bottom:10px;border-radius:8px}
 </style>
 
 <div id="app">
@@ -110,6 +115,7 @@ textarea.big{width:100%;min-height:120px;font:12px/1.4 ui-monospace,Menlo,monosp
   </main>
 </div>
 <dialog id="dlg"></dialog>
+<dialog id="vw"></dialog>
 <div id="toast" class="toast" style="display:none"></div>
 
 <script>
@@ -369,7 +375,7 @@ function pBd() {
   const l = S.bd.filter(b => (!q || (b.item + " " + (b.catatan || "")).toLowerCase().includes(q)) && (!f.acara || b.acara === f.acara) && (!f.kat || b.kategori === f.kat) && (!f.status || b.status === f.status));
   if (!l.length) return `<div class="card empty">Tidak ada item yang cocok.</div>`;
   const sum = k => l.reduce((a, b) => a + k(b), 0);
-  const rows = l.map(b => { const d = pd(b.deadline); return `<tr><td>${esc(b.item)}${b.bukti && b.bukti.startsWith("https://") ? ` <a href="${esc(b.bukti)}" target="_blank" rel="noopener">bukti</a>` : ""}<div class="muted" style="font-size:11.5px">${esc(b.kategori || "")} · ${esc(b.acara)}</div></td><td class="n">${rp(b.estimasi)}</td><td class="n">${num(b.realisasi) ? rp(b.realisasi) : "-"}</td><td class="n">${rp(dibayar(b))}</td><td class="n">${rp(sisa(b))}</td><td>${d ? `<span class="${dayDiff(d) < 0 && sisa(b) > 0 ? "late" : ""}">${fmtD(d)}</span>` : "-"}</td><td>${pill(b.status)}</td><td><button class="btn ghost sm" data-edit="bd:${b.id}">Edit</button></td></tr>`; }).join("");
+  const rows = l.map(b => { const d = pd(b.deadline); return `<tr><td>${esc(b.item)}${clip(b)}${b.bukti && b.bukti.startsWith("https://") ? ` <a href="${esc(b.bukti)}" target="_blank" rel="noopener">bukti</a>` : ""}<div class="muted" style="font-size:11.5px">${esc(b.kategori || "")} · ${esc(b.acara)}</div></td><td class="n">${rp(b.estimasi)}</td><td class="n">${num(b.realisasi) ? rp(b.realisasi) : "-"}</td><td class="n">${rp(dibayar(b))}</td><td class="n">${rp(sisa(b))}</td><td>${d ? `<span class="${dayDiff(d) < 0 && sisa(b) > 0 ? "late" : ""}">${fmtD(d)}</span>` : "-"}</td><td>${pill(b.status)}</td><td><button class="btn ghost sm" data-edit="bd:${b.id}">Edit</button></td></tr>`; }).join("");
   return `<div class="tw"><table><thead><tr><th>Item</th><th class="n">Estimasi</th><th class="n">Realisasi</th><th class="n">Dibayar</th><th class="n">Sisa</th><th>Pelunasan</th><th>Status</th><th></th></tr></thead><tbody>${rows}<tr class="tot"><td>TOTAL (${l.length} item)</td><td class="n">${rp(sum(b => num(b.estimasi)))}</td><td class="n">${rp(sum(b => num(b.realisasi)))}</td><td class="n">${rp(sum(dibayar))}</td><td class="n">${rp(sum(sisa))}</td><td></td><td></td><td></td></tr></tbody></table></div>`;
 }
 
@@ -449,9 +455,9 @@ function vPengaturan() {
       <label>Dana tersedia, uang pribadi (Rp)<input type="number" min="0" name="dana" value="${num(m.dana) || ""}"></label>
       <label>Cadangan: tabungan berdua (Rp)<input type="number" min="0" name="cadangan" value="${num(m.cadangan) || ""}"></label></div>
       <p class="muted" style="margin-bottom:0">Cadangan tabungan berdua tidak dihitung sebagai dana tersedia. Pakai bila dana kurang, setelah dibicarakan berdua.</p></div>
-    <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Cadangan data</h3><p class="muted" style="margin-top:0">Salin teks di bawah untuk menyimpan salinan data. Tempel teks salinan lalu klik Muat untuk memulihkan.</p>
+    <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Cadangan data</h3><p class="muted" style="margin-top:0">Salin teks di bawah untuk menyimpan salinan data. Tempel teks salinan lalu klik Muat untuk memulihkan. Foto lampiran tidak ikut dalam teks; pakai file cadangan untuk menyimpan data beserta fotonya.</p>
       <textarea class="big" id="bk" placeholder="Klik Buat salinan, atau tempel salinan di sini..."></textarea>
-      <div class="dact" style="justify-content:flex-start"><button class="btn ghost" data-bk="make">Buat salinan</button><button class="btn ghost" data-bk="copy">Salin teks</button><button class="btn" data-bk="load">Muat dari teks</button></div></div>`;
+      <div class="dact" style="justify-content:flex-start"><button class="btn ghost" data-bk="make">Buat salinan</button><button class="btn ghost" data-bk="copy">Salin teks</button><button class="btn" data-bk="load">Muat dari teks</button></div><div class="dact" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-bk="file">Simpan file cadangan (dengan foto)</button><label class="btn ghost lbtn">Muat dari file<input type="file" id="bkf" accept="application/json,.json" hidden></label></div></div>`;
 }
 const vPanduan = () => head("Panduan", "") + `<div class="card"><ol style="line-height:1.8;margin:0;padding-left:20px">
   <li>Buka <b>Pengaturan</b>, isi tanggal lamaran, tanggal akad, anggaran, dana tersedia, dan cadangan tabungan berdua.</li>
@@ -471,6 +477,29 @@ function paintAll() {
 }
 
 /* ---------- form dialog ---------- */
+/* ---------- lampiran foto (disimpan di perangkat) ---------- */
+const IDB = () => new Promise((res, rej) => { const r = indexedDB.open("planner-lamp", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+const idbDo = (mode, fn) => IDB().then(db => new Promise((res, rej) => { const t = db.transaction("f", mode), rq = fn(t.objectStore("f")); t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error); }));
+const attPut = (k, v) => idbDo("readwrite", st => st.put(v, k));
+const attGet = k => idbDo("readonly", st => st.get(k)).catch(() => null);
+const attDel = k => idbDo("readwrite", st => st.delete(k)).catch(() => null);
+function shrink(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL("image/jpeg", 0.82)); }; im.onerror = rej; im.src = r.result; }; r.onerror = rej; r.readAsDataURL(f); }); }
+async function viewLamp(list) {
+  const v = $("#vw"); v.innerHTML = `<div class="dact" style="margin:0 0 8px"><button type="button" class="btn sm" data-vclose>Tutup</button></div>`;
+  for (const a of list) { const src = await attGet(a.id), im = document.createElement("img"); im.alt = a.nama || "lampiran"; im.src = src || ""; v.appendChild(im); }
+  v.querySelector("[data-vclose]").onclick = () => v.close(); v.showModal();
+}
+const clip = b => (b.lamp && b.lamp.length) ? ` <a href="#" class="clip" data-lamp="${b.id}" title="Lihat lampiran">&#128206;${b.lamp.length}</a>` : "";
+async function packAll() { const att = {}; for (const b of S.bd) for (const a of b.lamp || []) att[a.id] = await attGet(a.id); return { v: 2, meta: M(), ...S, att }; }
+async function importData(j) {
+  if (j.meta) await setMeta(j.meta);
+  if (j.att) for (const k in j.att) if (typeof j.att[k] === "string" && j.att[k].startsWith("data:image/")) await attPut(k, j.att[k]);
+  for (const c of COLS) if (Array.isArray(j[c])) for (const o of j[c]) if (o && typeof o === "object") {
+    let id = o.id || uid();
+    if (c === "bd" && !S.bd.some(x => x.id === id)) { const m = S.bd.find(x => String(x.item).toLowerCase() === String(o.item || "").toLowerCase() && x.acara === o.acara); if (m) id = m.id; }
+    await put(c, { ...o, id });
+  }
+}
 function openForm(c, id) {
   const ent = E[c], it = id ? S[c].find(x => x.id === id) : null;
   const def = { ck: { acara: "Lamaran", status: "Belum", prioritas: "Sedang", kategori: "Lainnya" }, bd: { acara: "Pernikahan", status: "Belum bayar", kategori: "Lainnya" }, vd: { status: "Survey", acara: "Keduanya" }, tm: { sisi: "CPP", acara: "Semua", undangan: "Cetak", kursi: 1, kirim: "Belum", hadir: "Belum" }, rd: { acara: "Lamaran" }, ss: { kategori: "Lainnya", status: "Belum" } }[c] || {};
@@ -481,24 +510,39 @@ function openForm(c, id) {
     else inp = `<input name="${f.k}" type="${f.t === "num" ? "number" : f.t === "text" ? "text" : f.t}" ${f.t === "num" ? 'min="0" step="any"' : ""} ${f.req ? "required" : ""} value="${esc(val)}">`;
     return `<label class="${f.w ? "w" : ""}">${f.l}${inp}</label>`; };
   const d = $("#dlg");
-  d.innerHTML = `<form method="dialog" id="frm"><h2>${it ? "Edit" : "Tambah"} ${ent.label}</h2><div class="ff">${ent.fields.map(field).join("")}</div><div class="dact">${it ? `<button type="button" class="btn danger sp" data-del>Hapus</button>` : ""}<button type="button" class="btn ghost" data-close>Batal</button><button type="submit" class="btn">Simpan</button></div></form>`;
-  d.showModal();
+  d.innerHTML = `<form method="dialog" id="frm"><h2>${it ? "Edit" : "Tambah"} ${ent.label}</h2><div class="ff">${ent.fields.map(field).join("")}</div>${c === "bd" ? `<div class="lamp"><div class="lh">Lampiran (foto nota, bukti transfer)</div><div id="lg" class="lg"></div><label class="btn ghost sm lbtn">+ Tambah foto<input type="file" id="lf" accept="image/*" multiple hidden></label></div>` : ""}<div class="dact">${it ? `<button type="button" class="btn danger sp" data-del>Hapus</button>` : ""}<button type="button" class="btn ghost" data-close>Batal</button><button type="submit" class="btn">Simpan</button></div></form>`;
+  d.showModal(); d._saved = false; d._lamp = null;
+  if (c === "bd") {
+    let lamp = [...((it && it.lamp) || [])], added = [], removed = [];
+    const lg = d.querySelector("#lg");
+    const draw = async () => {
+      lg.innerHTML = "";
+      for (const a of lamp) { const w = document.createElement("div"); w.className = "lt"; w.innerHTML = `<img alt=""><button type="button" class="x" aria-label="Hapus lampiran">&times;</button>`; const im = w.querySelector("img"); im.src = (await attGet(a.id)) || ""; im.onclick = () => viewLamp([a]);
+        w.querySelector(".x").onclick = () => { lamp = lamp.filter(z => z.id !== a.id); if (added.includes(a.id)) { attDel(a.id); added = added.filter(z => z !== a.id); } else removed.push(a.id); draw(); }; lg.appendChild(w); }
+      if (!lamp.length) lg.innerHTML = `<span class="muted">Belum ada lampiran.</span>`;
+    };
+    draw();
+    d.querySelector("#lf").onchange = async ev => { for (const f of ev.target.files) { try { const k = uid(); await attPut(k, await shrink(f)); added.push(k); lamp.push({ id: k, nama: f.name || "foto" }); } catch (e) { toast("Foto gagal dibaca"); } } ev.target.value = ""; draw(); };
+    d._lamp = () => ({ lamp, removed });
+    d.addEventListener("close", () => { if (!d._saved) added.forEach(attDel); }, { once: true });
+  }
   let armed = false;
   d.querySelector("[data-close]").onclick = () => d.close();
   const dl = d.querySelector("[data-del]");
-  if (dl) dl.onclick = async () => { if (!armed) { armed = true; dl.textContent = "Klik lagi untuk menghapus"; return; } await del(c, id); d.close(); toast("Dihapus"); };
+  if (dl) dl.onclick = async () => { if (!armed) { armed = true; dl.textContent = "Klik lagi untuk menghapus"; return; } (it.lamp || []).forEach(a => attDel(a.id)); await del(c, id); d.close(); toast("Dihapus"); };
   d.querySelector("#frm").onsubmit = async e => {
     e.preventDefault();
     const o = { ...(it || { id: uid() }) };
     ent.fields.forEach(f => { const el = d.querySelector(`[name="${f.k}"]`); o[f.k] = f.t === "num" ? (el.value === "" ? (f.k === "offset" ? "" : 0) : +el.value) : el.value.trim(); });
-    if (c === "bd" && o.status === "Lunas" && !o.tglBayar) o.tglBayar = "";
+    if (c === "bd") { const L = d._lamp(); o.lamp = L.lamp; L.removed.forEach(attDel); d._saved = true; if (o.status === "Lunas" && !o.tglBayar) o.tglBayar = ""; }
     await put(c, o); d.close(); toast("Tersimpan");
   };
 }
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-add],[data-edit],[data-seed],[data-bk]"); if (!t) return;
+  const t = e.target.closest("[data-add],[data-edit],[data-seed],[data-bk],[data-lamp]"); if (!t) return;
+  if (t.dataset.lamp) { e.preventDefault(); const b = S.bd.find(x => x.id === t.dataset.lamp); if (b) viewLamp(b.lamp || []); return; }
   if (t.dataset.add) openForm(t.dataset.add);
   else if (t.dataset.edit) { const [c, id] = t.dataset.edit.split(":"); openForm(c, id); }
   else if (t.hasAttribute("data-seed")) seedAll();
@@ -510,6 +554,8 @@ document.addEventListener("change", async e => {
   const mt = e.target.closest("#meta input");
   if (mt) { const v = mt.type === "number" ? num(mt.value) : mt.value.trim(); await setMeta({ [mt.name]: v }); toast("Tersimpan"); return; }
   const fb = e.target.closest("#fbar"); if (fb) applyF(fb);
+  const bf = e.target.closest("#bkf");
+  if (bf && bf.files[0]) { try { const j = JSON.parse(await bf.files[0].text()); if (!j || typeof j !== "object") throw 0; await importData(j); toast("Data dimuat"); } catch (er) { toast("File cadangan tidak valid"); } bf.value = ""; }
 });
 document.addEventListener("input", e => { const fb = e.target.closest("#fbar"); if (fb && e.target.type === "search") applyF(fb); });
 function applyF(fb) { const c = fb.dataset.f; fb.querySelectorAll("input,select").forEach(el => F[c][el.name] = el.value); const l = $("#list"); if (l) l.innerHTML = VIEWS[cur][1](); }
@@ -517,12 +563,14 @@ function backup(act) {
   const ta = $("#bk");
   if (act === "make") ta.value = JSON.stringify({ v: 1, meta: M(), ...S });
   else if (act === "copy") { if (!ta.value) ta.value = JSON.stringify({ v: 1, meta: M(), ...S }); ta.select(); try { navigator.clipboard.writeText(ta.value).then(() => toast("Tersalin"), () => toast("Salin manual dari kotak teks")); } catch (e) { toast("Salin manual dari kotak teks"); } }
+  else if (act === "file") (async () => {
+    const blob = new Blob([JSON.stringify(await packAll())], { type: "application/json" }), a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "cadangan-planner-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("File cadangan dibuat");
+  })();
   else if (act === "load") (async () => {
     let j; try { j = JSON.parse(ta.value); } catch (e) { return toast("Teks salinan tidak valid"); }
     if (!j || typeof j !== "object") return toast("Teks salinan tidak valid");
-    if (j.meta) await setMeta(j.meta);
-    for (const c of COLS) if (Array.isArray(j[c])) for (const o of j[c]) if (o && typeof o === "object") await put(c, { ...o, id: o.id || uid() });
-    toast("Data dimuat");
+    await importData(j); toast("Data dimuat");
   })();
 }
 window.addEventListener("hashchange", route);
