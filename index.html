@@ -203,29 +203,46 @@ const LS = "plnr-lamaran-nikah-v1";
 let S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [] }, META = {}, MODE = "loading", DBH = null;
 const FRESH = new Set();
 const M = () => ({ pria: "Dicky Prayitno", wanita: "Siti Nuraidah", tglLamaran: "", tglAkad: "", anggaran: 0, dana: 0, cadangan: 0, ...META });
-const READY = () => MODE === "local" || (MODE === "db" && FRESH.size >= COLS.length + 1);
+const READY = () => MODE === "local" || MODE === "srv" || (MODE === "db" && FRESH.size >= COLS.length + 1);
 let rq = 0;
 const scheduleRender = () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(paintAll); };
 function saveLocal() { try { localStorage.setItem(LS, JSON.stringify({ S, META })); } catch (e) {} }
 function loadLocal() { try { const r = JSON.parse(localStorage.getItem(LS) || "null"); if (r) { S = { ...S, ...r.S }; META = r.META || {}; } } catch (e) {} }
 function goLocal() { if (MODE === "local") return; MODE = "local"; loadLocal(); banner(); scheduleRender(); }
+const API_KEY = "plnr-api";
+let SRVERR = "";
+const apiUrl = () => { try { const v = localStorage.getItem(API_KEY); if (v) return v; } catch (e) {} return location.protocol === "http:" ? "api.php" : "http://localhost/planner/api.php"; };
+async function api(a, body) {
+  const u = apiUrl(), ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(u + (u.includes("?") ? "&" : "?") + "a=" + a, body !== undefined ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal } : { signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.error) throw new Error(j.error || "HTTP " + r.status);
+    return j;
+  } finally { clearTimeout(tm); }
+}
 async function put(c, o) {
   if (!o.id) o.id = uid();
-  if (MODE === "db") { try { await DBH.doc(c + "/" + o.id).set(o); } catch (e) { toast("Gagal menyimpan: " + (e.message || e)); } }
+  if (MODE === "srv") { try { await api("put", { c, o }); const a = S[c], i = a.findIndex(x => x.id === o.id); if (i >= 0) a[i] = o; else a.push(o); scheduleRender(); } catch (e) { toast("Gagal menyimpan ke server: " + (e.message || e)); } }
+  else if (MODE === "db") { try { await DBH.doc(c + "/" + o.id).set(o); } catch (e) { toast("Gagal menyimpan: " + (e.message || e)); } }
   else { const a = S[c], i = a.findIndex(x => x.id === o.id); if (i >= 0) a[i] = o; else a.push(o); saveLocal(); scheduleRender(); }
   return o;
 }
 async function del(c, id) {
-  if (MODE === "db") { try { await DBH.doc(c + "/" + id).delete(); } catch (e) { toast("Gagal menghapus: " + (e.message || e)); } }
+  if (MODE === "srv") { try { await api("del", { c, id }); S[c] = S[c].filter(x => x.id !== id); scheduleRender(); } catch (e) { toast("Gagal menghapus di server: " + (e.message || e)); } }
+  else if (MODE === "db") { try { await DBH.doc(c + "/" + id).delete(); } catch (e) { toast("Gagal menghapus: " + (e.message || e)); } }
   else { S[c] = S[c].filter(x => x.id !== id); saveLocal(); scheduleRender(); }
 }
 async function setMeta(p) {
   META = { ...META, ...p };
-  if (MODE === "db") { try { await DBH.doc("meta/main").set(META); } catch (e) { toast("Gagal menyimpan: " + (e.message || e)); } }
+  if (MODE === "srv") { try { await api("meta", META); } catch (e) { toast("Gagal menyimpan ke server: " + (e.message || e)); } }
+  else if (MODE === "db") { try { await DBH.doc("meta/main").set(META); } catch (e) { toast("Gagal menyimpan: " + (e.message || e)); } }
   else saveLocal();
   scheduleRender();
 }
 async function initStore() {
+  try { const j = await api("all"); S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [], ...j.S }; META = (j.meta && !Array.isArray(j.meta)) ? j.meta : {}; MODE = "srv"; banner(); scheduleRender(); return; }
+  catch (e) { SRVERR = e.message || "gagal"; }
   let db = null;
   if (!db) return goLocal();
   try {
@@ -244,8 +261,8 @@ async function initStore() {
 }
 function banner() {
   const b = $("#banner");
-  b.innerHTML = MODE === "db" ? (READY() ? "Data tersimpan otomatis di akun ini." : "Memuat data...")
-    : MODE === "local" ? "<b>Mode offline:</b> data tersimpan di HP/browser ini dan tidak perlu internet. Salin cadangan di Pengaturan secara berkala." : "Memuat...";
+  b.innerHTML = MODE === "srv" ? "<b>Server XAMPP terhubung:</b> data tersimpan di database MySQL." : MODE === "db" ? (READY() ? "Data tersimpan otomatis di akun ini." : "Memuat data...")
+    : MODE === "local" ? "<b>Mode browser:</b> server XAMPP tidak terhubung" + (SRVERR ? " (" + esc(SRVERR) + ")" : "") + ", jadi data hanya tersimpan di browser ini. Nyalakan Apache dan MySQL di XAMPP lalu muat ulang halaman; atau atur alamat server di Pengaturan." : "Memuat...";
 }
 
 /* ---------- template awal ---------- */
@@ -455,6 +472,11 @@ function vPengaturan() {
       <label>Dana tersedia, uang pribadi (Rp)<input type="number" min="0" name="dana" value="${num(m.dana) || ""}"></label>
       <label>Cadangan: tabungan berdua (Rp)<input type="number" min="0" name="cadangan" value="${num(m.cadangan) || ""}"></label></div>
       <p class="muted" style="margin-bottom:0">Cadangan tabungan berdua tidak dihitung sebagai dana tersedia. Pakai bila dana kurang, setelah dibicarakan berdua.</p></div>
+    <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Penyimpanan data</h3>
+      <p class="muted" style="margin-top:0">Status: <b>${MODE === "srv" ? "terhubung ke server XAMPP (MySQL)" : "hanya di browser ini"}</b>. Alamat server (kosongkan untuk bawaan):</p>
+      <input id="apiurl" style="width:100%" placeholder="http://localhost/planner/api.php" value="${esc(localStorage.getItem(API_KEY) || "")}">
+      <p class="muted" style="margin:6px 0 0">Bawaan: <code>${esc(apiUrl())}</code>. Dari HP di Wi-Fi yang sama, buka alamat XAMPP laptop (contoh <code>http://192.168.1.5/planner/</code>) agar tersambung otomatis.</p>
+      <div class="dact" style="justify-content:flex-start;margin-top:8px"><button class="btn ghost" data-bk="api">Simpan alamat dan muat ulang</button>${MODE === "srv" ? `<button class="btn" data-bk="migrate">Kirim data browser ini ke server</button>` : ""}</div></div>
     <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Cadangan data</h3><p class="muted" style="margin-top:0">Salin teks di bawah untuk menyimpan salinan data. Tempel teks salinan lalu klik Muat untuk memulihkan. Foto lampiran tidak ikut dalam teks; pakai file cadangan untuk menyimpan data beserta fotonya.</p>
       <textarea class="big" id="bk" placeholder="Klik Buat salinan, atau tempel salinan di sini..."></textarea>
       <div class="dact" style="justify-content:flex-start"><button class="btn ghost" data-bk="make">Buat salinan</button><button class="btn ghost" data-bk="copy">Salin teks</button><button class="btn" data-bk="load">Muat dari teks</button></div><div class="dact" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-bk="file">Simpan file cadangan (dengan foto)</button><label class="btn ghost lbtn">Muat dari file<input type="file" id="bkf" accept="application/json,.json" hidden></label></div></div>`;
@@ -480,9 +502,11 @@ function paintAll() {
 /* ---------- lampiran foto (disimpan di perangkat) ---------- */
 const IDB = () => new Promise((res, rej) => { const r = indexedDB.open("planner-lamp", 1); r.onupgradeneeded = () => r.result.createObjectStore("f"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 const idbDo = (mode, fn) => IDB().then(db => new Promise((res, rej) => { const t = db.transaction("f", mode), rq = fn(t.objectStore("f")); t.oncomplete = () => res(rq && rq.result); t.onerror = () => rej(t.error); }));
-const attPut = (k, v) => idbDo("readwrite", st => st.put(v, k));
-const attGet = k => idbDo("readonly", st => st.get(k)).catch(() => null);
-const attDel = k => idbDo("readwrite", st => st.delete(k)).catch(() => null);
+const idbPut = (k, v) => idbDo("readwrite", st => st.put(v, k));
+const idbGet = k => idbDo("readonly", st => st.get(k)).catch(() => null);
+const attPut = (k, v) => MODE === "srv" ? api("att_put", { id: k, data: v }) : idbPut(k, v);
+const attGet = k => MODE === "srv" ? api("att_get&id=" + encodeURIComponent(k)).then(j => j.data).catch(() => null) : idbGet(k);
+const attDel = k => MODE === "srv" ? api("att_del", { id: k }).catch(() => null) : idbDo("readwrite", st => st.delete(k)).catch(() => null);
 function shrink(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.width, im.height)), cv = document.createElement("canvas"); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext("2d").drawImage(im, 0, 0, cv.width, cv.height); res(cv.toDataURL("image/jpeg", 0.82)); }; im.onerror = rej; im.src = r.result; }; r.onerror = rej; r.readAsDataURL(f); }); }
 async function viewLamp(list) {
   const v = $("#vw"); v.innerHTML = `<div class="dact" style="margin:0 0 8px"><button type="button" class="btn sm" data-vclose>Tutup</button></div>`;
@@ -563,6 +587,18 @@ function backup(act) {
   const ta = $("#bk");
   if (act === "make") ta.value = JSON.stringify({ v: 1, meta: M(), ...S });
   else if (act === "copy") { if (!ta.value) ta.value = JSON.stringify({ v: 1, meta: M(), ...S }); ta.select(); try { navigator.clipboard.writeText(ta.value).then(() => toast("Tersalin"), () => toast("Salin manual dari kotak teks")); } catch (e) { toast("Salin manual dari kotak teks"); } }
+  else if (act === "api") { const v = ($("#apiurl").value || "").trim(); try { v ? localStorage.setItem(API_KEY, v) : localStorage.removeItem(API_KEY); } catch (e) {} location.reload(); }
+  else if (act === "migrate") (async () => {
+    let r; try { r = JSON.parse(localStorage.getItem(LS) || "null"); } catch (e) {}
+    if (!r || !r.S) return toast("Tidak ada data browser untuk dikirim");
+    let n = 0;
+    try {
+      for (const c of COLS) for (const o of (r.S[c] || [])) { if (o && o.id) { await api("put", { c, o }); n++; if (!S[c].some(x => x.id === o.id)) S[c].push(o); else S[c] = S[c].map(x => x.id === o.id ? o : x); } }
+      if (r.META) { META = { ...META, ...r.META }; await api("meta", META); }
+      for (const b of (r.S.bd || [])) for (const a of (b.lamp || [])) { const v = await idbGet(a.id); if (v) await api("att_put", { id: a.id, data: v }); }
+      scheduleRender(); toast(n + " data terkirim ke server");
+    } catch (e) { toast("Gagal mengirim: " + (e.message || e)); }
+  })();
   else if (act === "file") (async () => {
     const blob = new Blob([JSON.stringify(await packAll())], { type: "application/json" }), a = document.createElement("a");
     a.href = URL.createObjectURL(blob); a.download = "cadangan-planner-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("File cadangan dibuat");
