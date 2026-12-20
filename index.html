@@ -42,7 +42,7 @@ main{padding:22px 26px 60px;min-width:0}
 <style>
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
 .grid{display:grid;gap:12px}
-.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
 .g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .stat .lab{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--mute)}
 .stat .val{font-family:Georgia,serif;font-size:21px;font-weight:700;color:var(--maroon);margin-top:2px}
@@ -132,11 +132,11 @@ const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 
 const dayDiff = d => Math.round((d - today()) / 86400000);
 const fmtD = d => d ? d.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-";
 const toast = t => { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", 2600); };
-const pillCls = v => (["Sudah","Lunas","Hadir","Done","Booked"].includes(v) ? "g" : ["Proses","Survey"].includes(v) ? "a" : v === "DP" ? "b" : ["Belum","Belum bayar","Tidak hadir","Batal"].includes(v) ? "r" : "k");
+const pillCls = v => (["Sudah","Lunas","Hadir","Done","Booked","Siap","Setoran"].includes(v) ? "g" : ["Proses","Survey"].includes(v) ? "a" : v === "DP" ? "b" : ["Belum","Belum bayar","Tidak hadir","Batal","Penarikan"].includes(v) ? "r" : "k");
 const pill = v => v ? `<span class="pill ${pillCls(v)}">${esc(v)}</span>` : "";
 
 /* ---------- data model ---------- */
-const COLS = ["ck", "bd", "vd", "tm", "rd", "ss"];
+const COLS = ["ck", "bd", "vd", "tm", "rd", "ss", "tb", "pn"];
 const CK_KAT = ["Administrasi","Keluarga","Venue & Dekor","Konsumsi","Busana & Rias","Dokumentasi","Seserahan & Mahar","Undangan & Tamu","Vendor","Lainnya"];
 const BD_KAT = ["Venue","Catering","Dekorasi","MUA & Rias","Busana","Dokumentasi","Hiburan","Undangan & Cetak","Souvenir","Transportasi","Administrasi","Cincin & Perhiasan","Biaya Tak Terduga","Lainnya"];
 const SS_KAT = ["Perlengkapan Ibadah","Pakaian","Skincare","Bodycare","Pakaian Lain","Tas & Alas Kaki","Lainnya","Mahar"];
@@ -163,6 +163,18 @@ const E = {
     { k: "deadline", l: "Deadline pelunasan", t: "date" },
     { k: "tglBayar", l: "Tanggal pembayaran", t: "date" },
     { k: "bukti", l: "Link bukti pembayaran (https://...)", t: "url", w: 1 },
+    { k: "catatan", l: "Catatan", t: "area", w: 1 }] },
+  tb: { label: "Catatan Tabungan", fields: [
+    { k: "tanggal", l: "Tanggal", t: "date" },
+    { k: "jenis", l: "Jenis", t: "sel", o: ["Setoran", "Penarikan"] },
+    { k: "jumlah", l: "Jumlah (Rp)", t: "num", req: 1 },
+    { k: "oleh", l: "Oleh", t: "sel", o: ["Dicky", "Siti", "Bersama"] },
+    { k: "tujuan", l: "Untuk", t: "sel", o: ["Lamaran", "Pernikahan", "Umum"] },
+    { k: "catatan", l: "Catatan", t: "area", w: 1 }] },
+  pn: { label: "Persyaratan", fields: [
+    { k: "syarat", l: "Dokumen / syarat", t: "text", req: 1, w: 1 },
+    { k: "untuk", l: "Untuk", t: "sel", o: ["Berdua", "Pria", "Wanita"] },
+    { k: "status", l: "Status", t: "sel", o: ["Belum", "Proses", "Siap"] },
     { k: "catatan", l: "Catatan", t: "area", w: 1 }] },
   vd: { label: "Vendor", fields: [
     { k: "kategori", l: "Kategori", t: "text", req: 1 },
@@ -201,7 +213,7 @@ const E = {
 
 /* ---------- store: db (tersimpan di akun) atau lokal (di browser ini) ---------- */
 const LS = "plnr-lamaran-nikah-v1";
-let S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [] }, META = {}, MODE = "loading", DBH = null;
+let S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [], tb: [], pn: [] }, META = {}, MODE = "loading", DBH = null;
 const FRESH = new Set();
 const M = () => ({ pria: "Dicky Prayitno", wanita: "Siti Nuraidah", tglLamaran: "", tglAkad: "", anggaranLamaran: 0, danaLamaran: 0, anggaranNikah: 0, danaNikah: 0, cadangan: 0, ...META });
 const READY = () => MODE === "local" || MODE === "srv" || (MODE === "db" && FRESH.size >= COLS.length + 1);
@@ -242,7 +254,7 @@ async function setMeta(p) {
   scheduleRender();
 }
 async function initStore() {
-  try { const j = await api("all"); S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [], ...j.S }; META = (j.meta && !Array.isArray(j.meta)) ? j.meta : {}; MODE = "srv"; banner(); scheduleRender(); return; }
+  try { const j = await api("all"); S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [], tb: [], pn: [], ...j.S }; META = (j.meta && !Array.isArray(j.meta)) ? j.meta : {}; MODE = "srv"; banner(); scheduleRender(); return; }
   catch (e) { SRVERR = e.message || "gagal"; }
   let db = null;
   if (!db) return goLocal();
@@ -329,8 +341,8 @@ function totals() {
 }
 
 /* ---------- navigasi ---------- */
-const NAV = [["dashboard", "Dashboard", "Ringkasan utama"], ["checklist", "Checklist", "Tugas persiapan"], ["budget", "Budget", "Biaya & pembayaran"], ["seserahan", "Seserahan & Mahar", "Barang & hantaran"], ["vendor", "Vendor", "Kontak & deal"], ["tamu", "Tamu", "Undangan & kursi"], ["rundown", "Rundown", "Susunan acara"], ["pengaturan", "Pengaturan", "Tanggal, dana, cadangan"], ["panduan", "Panduan", "Cara pakai"]];
-const F = { ck: { q: "", acara: "", kat: "", status: "", pri: "" }, bd: { q: "", acara: "", kat: "", status: "" }, vd: { q: "", status: "" }, tm: { q: "", sisi: "", hadir: "" }, ss: { q: "", kat: "", status: "" } };
+const NAV = [["dashboard", "Dashboard", "Ringkasan utama"], ["checklist", "Checklist", "Tugas persiapan"], ["budget", "Budget", "Biaya & pembayaran"], ["pengeluaran", "Pengeluaran", "Uang yang sudah keluar"], ["tabungan", "Tabungan", "Setoran & saldo"], ["seserahan", "Seserahan & Mahar", "Barang & hantaran"], ["vendor", "Vendor", "Kontak & deal"], ["tamu", "Tamu", "Undangan & kursi"], ["rundown", "Rundown", "Susunan acara"], ["persyaratan", "Persyaratan Nikah", "Berkas KUA"], ["pengaturan", "Pengaturan", "Tanggal, dana, cadangan"], ["panduan", "Panduan", "Cara pakai"]];
+const F = { ck: { q: "", acara: "", kat: "", status: "", pri: "" }, bd: { q: "", acara: "", kat: "", status: "" }, vd: { q: "", status: "" }, tm: { q: "", sisi: "", hadir: "" }, ss: { q: "", kat: "", status: "" }, pg: { acara: "" }, tb: { q: "", tujuan: "", jenis: "" }, pn: { q: "", status: "" } };
 let cur = "dashboard";
 function route() { const h = (location.hash || "").slice(1); cur = NAV.some(n => n[0] === h) ? h : "dashboard"; renderNav(); renderView(); }
 function renderNav() {
@@ -410,6 +422,62 @@ function pBd() {
   const sum = k => l.reduce((a, b) => a + k(b), 0);
   const rows = l.map(b => { const d = pd(b.deadline); return `<tr><td>${esc(b.item)}${clip(b)}${b.bukti && b.bukti.startsWith("https://") ? ` <a href="${esc(b.bukti)}" target="_blank" rel="noopener">bukti</a>` : ""}<div class="muted" style="font-size:11.5px">${esc(b.kategori || "")} · ${esc(b.acara)}</div></td><td class="n">${rp(b.estimasi)}</td><td class="n">${num(b.realisasi) ? rp(b.realisasi) : "-"}</td><td class="n">${rp(dibayar(b))}</td><td class="n">${rp(sisa(b))}</td><td>${d ? `<span class="${dayDiff(d) < 0 && sisa(b) > 0 ? "late" : ""}">${fmtD(d)}</span>` : "-"}</td><td>${pill(b.status)}</td><td><button class="btn ghost sm" data-edit="bd:${b.id}">Edit</button></td></tr>`; }).join("");
   return `<div class="tw"><table><thead><tr><th>Item</th><th class="n">Estimasi</th><th class="n">Realisasi</th><th class="n">Dibayar</th><th class="n">Sisa</th><th>Pelunasan</th><th>Status</th><th></th></tr></thead><tbody>${rows}<tr class="tot"><td>TOTAL (${l.length} item)</td><td class="n">${rp(sum(b => num(b.estimasi)))}</td><td class="n">${rp(sum(b => num(b.realisasi)))}</td><td class="n">${rp(sum(dibayar))}</td><td class="n">${rp(sum(sisa))}</td><td></td><td></td><td></td></tr></tbody></table></div>`;
+}
+
+/* ---------- view: pengeluaran (otomatis dari budget dan seserahan) ---------- */
+function paidRows() {
+  const r = [];
+  S.bd.forEach(b => { const d = dibayar(b); if (d > 0) r.push({ tgl: b.tglBayar || "", item: b.item, acara: b.acara, jumlah: d, ket: b.status === "Lunas" ? "Lunas" : "DP", sumber: "Budget", c: "bd", id: b.id }); });
+  S.ss.forEach(x => { if (num(x.realisasi) > 0) r.push({ tgl: "", item: x.barang, acara: x.acara || "Pernikahan", jumlah: num(x.realisasi), ket: "Dibeli", sumber: "Seserahan & Mahar", c: "ss", id: x.id }); });
+  return r.sort((a, b) => (b.tgl || "").localeCompare(a.tgl || ""));
+}
+function vPengeluaran() {
+  const f = F.pg;
+  return head("Pengeluaran", "Riwayat uang yang sudah keluar. Otomatis dari Budget (status DP atau Lunas) dan Seserahan &amp; Mahar yang sudah dibeli. Untuk menambah, isi di menu Budget.") +
+    `<div class="fbar" id="fbar" data-f="pg"><select name="acara">${opts(ACARA, f.acara, "Semua acara")}</select></div><div id="list">${pPg()}</div>`;
+}
+function pPg() {
+  const all = paidRows(), f = F.pg, l = all.filter(r => !f.acara || r.acara === f.acara);
+  const tot = a => all.filter(r => !a || r.acara === a).reduce((t, r) => t + r.jumlah, 0);
+  const sum = `<div class="grid g3" style="margin-bottom:12px"><div class="card stat"><div class="lab">Total sudah keluar</div><div class="val">${rp(tot())}</div></div><div class="card stat"><div class="lab">Lamaran</div><div class="val">${rp(tot("Lamaran"))}</div></div><div class="card stat"><div class="lab">Pernikahan</div><div class="val">${rp(tot("Pernikahan"))}</div></div></div>`;
+  if (!l.length) return sum + `<div class="card empty">Belum ada pengeluaran. Pengeluaran muncul di sini setelah item Budget berstatus DP atau Lunas.</div>`;
+  const rows = l.map(r => { const d = pd(r.tgl); return `<tr><td>${d ? fmtD(d) : "-"}</td><td>${esc(r.item)}</td><td>${esc(r.acara)}</td><td>${pill(r.ket)} <span class="muted" style="font-size:11.5px">${esc(r.sumber)}</span></td><td class="n">${rp(r.jumlah)}</td><td><button class="btn ghost sm" data-edit="${r.c}:${r.id}">Edit</button></td></tr>`; }).join("");
+  return sum + `<div class="tw"><table><thead><tr><th>Tanggal</th><th>Item</th><th>Acara</th><th>Keterangan</th><th class="n">Jumlah</th><th></th></tr></thead><tbody>${rows}<tr class="tot"><td colspan="4">TOTAL (${l.length} catatan)</td><td class="n">${rp(l.reduce((t, r) => t + r.jumlah, 0))}</td><td></td></tr></tbody></table></div>`;
+}
+
+/* ---------- view: tabungan ---------- */
+function vTabungan() {
+  const f = F.tb;
+  return head("Tabungan", "Catatan setoran dan penarikan tabungan.", addBtn("tb", "Tambah catatan")) +
+    `<div class="fbar" id="fbar" data-f="tb"><input type="search" name="q" placeholder="Cari catatan..." value="${esc(f.q)}"><select name="tujuan">${opts(["Lamaran", "Pernikahan", "Umum"], f.tujuan, "Semua tujuan")}</select><select name="jenis">${opts(["Setoran", "Penarikan"], f.jenis, "Semua jenis")}</select></div><div id="list">${pTb()}</div>`;
+}
+function pTb() {
+  const f = F.tb, q = f.q.toLowerCase(), v = x => x.jenis === "Penarikan" ? -num(x.jumlah) : num(x.jumlah);
+  const set = S.tb.filter(x => x.jenis !== "Penarikan").reduce((t, x) => t + num(x.jumlah), 0), tar = S.tb.filter(x => x.jenis === "Penarikan").reduce((t, x) => t + num(x.jumlah), 0);
+  const oleh = n => S.tb.filter(x => x.oleh === n).reduce((t, x) => t + v(x), 0), tuj = n => S.tb.filter(x => x.tujuan === n).reduce((t, x) => t + v(x), 0);
+  const sum = `<div class="grid g4" style="margin-bottom:8px"><div class="card stat"><div class="lab">Saldo tabungan</div><div class="val">${rp(set - tar)}</div></div><div class="card stat"><div class="lab">Total setoran</div><div class="val">${rp(set)}</div></div><div class="card stat"><div class="lab">Total penarikan</div><div class="val">${rp(tar)}</div></div><div class="card stat"><div class="lab">Saldo per tujuan</div><div class="note">Lamaran ${rp(tuj("Lamaran"))}<br>Pernikahan ${rp(tuj("Pernikahan"))}<br>Umum ${rp(tuj("Umum"))}</div></div></div>
+    <div class="muted" style="font-size:12px;margin-bottom:12px">Saldo per orang: Dicky ${rp(oleh("Dicky"))} · Siti ${rp(oleh("Siti"))} · Bersama ${rp(oleh("Bersama"))}. Ini catatan terpisah dan tidak otomatis mengubah Dana tersedia atau Cadangan di Pengaturan.</div>`;
+  const l = S.tb.filter(x => (!q || ((x.catatan || "") + " " + (x.oleh || "")).toLowerCase().includes(q)) && (!f.tujuan || x.tujuan === f.tujuan) && (!f.jenis || x.jenis === f.jenis)).sort((a, b) => String(b.tanggal || "").localeCompare(String(a.tanggal || "")));
+  if (!l.length) return sum + `<div class="card empty">${S.tb.length ? "Tidak ada catatan yang cocok." : "Belum ada catatan tabungan. Klik Tambah catatan."}</div>`;
+  return sum + `<div class="tw"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Oleh</th><th>Untuk</th><th class="n">Jumlah</th><th>Catatan</th><th></th></tr></thead><tbody>${l.map(x => { const d = pd(x.tanggal); return `<tr><td>${d ? fmtD(d) : "-"}</td><td>${pill(x.jenis)}</td><td>${esc(x.oleh || "")}</td><td>${esc(x.tujuan || "")}</td><td class="n">${rp(x.jumlah)}</td><td>${esc(x.catatan || "")}</td><td><button class="btn ghost sm" data-edit="tb:${x.id}">Edit</button></td></tr>`; }).join("")}</tbody></table></div>`;
+}
+
+/* ---------- view: persyaratan nikah ---------- */
+const PN_UMUM = ["Surat pengantar nikah dari Desa/Kelurahan", "Fotokopi KTP", "Fotokopi Kartu Keluarga (KK)", "Fotokopi Akta Kelahiran", "Fotokopi ijazah terakhir", "Pas foto sesuai ketentuan KUA", "Surat keterangan sehat dari fasilitas kesehatan", "Persetujuan kedua calon pengantin", "Fotokopi KTP orang tua / wali", "Fotokopi KTP 2 orang saksi", "Materai"];
+async function seedPn() { for (const syarat of PN_UMUM) await put("pn", { id: uid(), syarat, untuk: "Berdua", status: "Belum", catatan: "" }); toast("Daftar umum dimuat"); }
+function vPersyaratan() {
+  const f = F.pn;
+  return head("Persyaratan Nikah", "Berkas dan syarat administrasi di KUA.", addBtn("pn", "Tambah syarat")) +
+    `<div class="fbar" id="fbar" data-f="pn"><input type="search" name="q" placeholder="Cari syarat..." value="${esc(f.q)}"><select name="status">${opts(["Belum", "Proses", "Siap"], f.status, "Semua status")}</select></div><div id="list">${pPn()}</div>`;
+}
+function pPn() {
+  const f = F.pn, q = f.q.toLowerCase();
+  if (!S.pn.length) return `<div class="card empty" style="text-align:left"><p>Belum ada syarat. Isi sendiri lewat Tambah syarat, atau muat daftar umum sebagai bahan awal.</p><button class="btn" data-pnseed>Muat daftar umum (usulan)</button><p class="muted" style="margin-bottom:0">Daftar umum hanya usulan. Konfirmasi kelengkapan dan biaya ke KUA Kecamatan setempat.</p></div>`;
+  const siap = S.pn.filter(x => x.status === "Siap").length;
+  const l = S.pn.filter(x => (!q || ((x.syarat || "") + " " + (x.catatan || "")).toLowerCase().includes(q)) && (!f.status || x.status === f.status));
+  const head2 = `<div class="muted" style="margin-bottom:10px"><b>${siap}</b> dari ${S.pn.length} syarat sudah siap</div>`;
+  if (!l.length) return head2 + `<div class="card empty">Tidak ada syarat yang cocok.</div>`;
+  return head2 + `<div class="tw"><table><thead><tr><th>Dokumen / syarat</th><th>Untuk</th><th>Status</th><th>Catatan</th><th></th></tr></thead><tbody>${l.map(x => `<tr><td>${esc(x.syarat)}</td><td>${esc(x.untuk || "")}</td><td><select data-st="pn:${x.id}">${opts(["Belum", "Proses", "Siap"], x.status)}</select></td><td>${esc(x.catatan || "")}</td><td><button class="btn ghost sm" data-edit="pn:${x.id}">Edit</button></td></tr>`).join("")}</tbody></table></div>`;
 }
 
 /* ---------- view: seserahan ---------- */
@@ -501,12 +569,15 @@ function vPengaturan() {
 }
 const vPanduan = () => head("Panduan", "") + `<div class="card"><ol style="line-height:1.8;margin:0;padding-left:20px">
   <li>Buka <b>Pengaturan</b>, isi tanggal lamaran, tanggal akad, anggaran dan dana tersedia untuk masing-masing acara, serta cadangan tabungan berdua.</li>
+  <li><b>Pengeluaran</b> otomatis menampilkan uang yang sudah keluar dari menu Budget (status DP atau Lunas) dan Seserahan &amp; Mahar. Tidak perlu diisi dua kali.</li>
+  <li><b>Tabungan</b> untuk mencatat setoran dan penarikan tabungan. Ini catatan terpisah dan tidak otomatis mengubah Dana tersedia di Pengaturan.</li>
+  <li><b>Persyaratan Nikah</b> untuk daftar berkas KUA. Daftar umum bisa dimuat dengan satu tombol, lalu sesuaikan dengan KUA setempat.</li>
   <li>Di <b>Checklist</b>, deadline terisi otomatis dari tanggal acara (H-minus). Ganti status lewat dropdown di tiap tugas.</li>
   <li>Di <b>Budget</b>, isi estimasi, realisasi, DP, dan deadline pelunasan. Status Lunas otomatis dianggap dibayar penuh.</li>
   <li><b>Seserahan &amp; Mahar</b>, <b>Vendor</b>, <b>Tamu</b>, dan <b>Rundown</b> diisi sesuai kebutuhan; semua angka tampil di Dashboard.</li>
   <li>Semua isi template adalah usulan awal. Ubah atau hapus lewat tombol Edit.</li></ol></div>`;
 
-const VIEWS = { dashboard: [vDashboard], checklist: [vChecklist, pCk, "ck"], budget: [vBudget, pBd, "bd"], seserahan: [vSeserahan, pSs, "ss"], vendor: [vVendor, pVd, "vd"], tamu: [vTamu, pTm, "tm"], rundown: [vRundown, pRd], pengaturan: [vPengaturan], panduan: [vPanduan] };
+const VIEWS = { dashboard: [vDashboard], checklist: [vChecklist, pCk, "ck"], budget: [vBudget, pBd, "bd"], seserahan: [vSeserahan, pSs, "ss"], pengeluaran: [vPengeluaran, pPg], tabungan: [vTabungan, pTb, "tb"], persyaratan: [vPersyaratan, pPn, "pn"], vendor: [vVendor, pVd, "vd"], tamu: [vTamu, pTm, "tm"], rundown: [vRundown, pRd], pengaturan: [vPengaturan], panduan: [vPanduan] };
 function renderView() { $("#view").innerHTML = VIEWS[cur][0](); if (cur === "tamu") $("#tstat").innerHTML = tStat(); window.scrollTo(0, 0); }
 function paintAll() {
   renderNav(); banner();
@@ -544,7 +615,7 @@ async function importData(j) {
 }
 function openForm(c, id) {
   const ent = E[c], it = id ? S[c].find(x => x.id === id) : null;
-  const def = { ck: { acara: "Lamaran", status: "Belum", prioritas: "Sedang", kategori: "Lainnya" }, bd: { acara: "Pernikahan", status: "Belum bayar", kategori: "Lainnya" }, vd: { status: "Survey", acara: "Keduanya" }, tm: { sisi: "CPP", acara: "Semua", undangan: "Cetak", kursi: 1, kirim: "Belum", hadir: "Belum" }, rd: { acara: "Lamaran" }, ss: { acara: "Pernikahan", kategori: "Lainnya", status: "Belum" } }[c] || {};
+  const def = { tb: { jenis: "Setoran", oleh: "Bersama", tujuan: "Umum", tanggal: new Date().toISOString().slice(0, 10) }, pn: { untuk: "Berdua", status: "Belum" }, ck: { acara: "Lamaran", status: "Belum", prioritas: "Sedang", kategori: "Lainnya" }, bd: { acara: "Pernikahan", status: "Belum bayar", kategori: "Lainnya" }, vd: { status: "Survey", acara: "Keduanya" }, tm: { sisi: "CPP", acara: "Semua", undangan: "Cetak", kursi: 1, kirim: "Belum", hadir: "Belum" }, rd: { acara: "Lamaran" }, ss: { acara: "Pernikahan", kategori: "Lainnya", status: "Belum" } }[c] || {};
   const v = it || def;
   const field = f => { const val = v[f.k] ?? ""; let inp;
     if (f.t === "sel") inp = `<select name="${f.k}">${opts(f.o, val)}</select>`;
@@ -583,11 +654,12 @@ function openForm(c, id) {
 
 /* ---------- events ---------- */
 document.addEventListener("click", e => {
-  const t = e.target.closest("[data-add],[data-edit],[data-seed],[data-bk],[data-lamp]"); if (!t) return;
+  const t = e.target.closest("[data-add],[data-edit],[data-seed],[data-pnseed],[data-bk],[data-lamp]"); if (!t) return;
   if (t.dataset.lamp) { e.preventDefault(); const b = S.bd.find(x => x.id === t.dataset.lamp); if (b) viewLamp(b.lamp || []); return; }
   if (t.dataset.add) openForm(t.dataset.add);
   else if (t.dataset.edit) { const [c, id] = t.dataset.edit.split(":"); openForm(c, id); }
   else if (t.hasAttribute("data-seed")) seedAll();
+  else if (t.hasAttribute("data-pnseed")) seedPn();
   else if (t.dataset.bk) backup(t.dataset.bk);
 });
 document.addEventListener("change", async e => {
