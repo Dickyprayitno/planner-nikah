@@ -189,6 +189,7 @@ const E = {
     { k: "pj", l: "Penanggung jawab", t: "text" },
     { k: "catatan", l: "Catatan", t: "area", w: 1 }] },
   ss: { label: "Barang", fields: [
+    { k: "acara", l: "Untuk acara", t: "sel", o: ["Lamaran", "Pernikahan"] },
     { k: "kategori", l: "Kategori", t: "sel", o: SS_KAT },
     { k: "barang", l: "Barang", t: "text", req: 1 },
     { k: "brand", l: "Brand / ukuran", t: "text" },
@@ -202,7 +203,7 @@ const E = {
 const LS = "plnr-lamaran-nikah-v1";
 let S = { ck: [], bd: [], vd: [], tm: [], rd: [], ss: [] }, META = {}, MODE = "loading", DBH = null;
 const FRESH = new Set();
-const M = () => ({ pria: "Dicky Prayitno", wanita: "Siti Nuraidah", tglLamaran: "", tglAkad: "", anggaran: 0, dana: 0, cadangan: 0, ...META });
+const M = () => ({ pria: "Dicky Prayitno", wanita: "Siti Nuraidah", tglLamaran: "", tglAkad: "", anggaranLamaran: 0, danaLamaran: 0, anggaranNikah: 0, danaNikah: 0, cadangan: 0, ...META });
 const READY = () => MODE === "local" || MODE === "srv" || (MODE === "db" && FRESH.size >= COLS.length + 1);
 let rq = 0;
 const scheduleRender = () => { cancelAnimationFrame(rq); rq = requestAnimationFrame(paintAll); };
@@ -311,6 +312,13 @@ function effDeadline(t) {
 const tagihan = b => num(b.realisasi) > 0 ? num(b.realisasi) : num(b.estimasi);
 const dibayar = b => b.status === "Lunas" ? tagihan(b) : num(b.dp);
 const sisa = b => Math.max(0, tagihan(b) - dibayar(b));
+const ssTagihan = x => num(x.realisasi) > 0 ? num(x.realisasi) : num(x.budget);
+function totalsBy(a) {
+  const bd = S.bd.filter(b => b.acara === a), ss = S.ss.filter(x => (x.acara || "Pernikahan") === a);
+  const rencana = bd.reduce((t, b) => t + tagihan(b), 0) + ss.reduce((t, x) => t + ssTagihan(x), 0);
+  const bayar = bd.reduce((t, b) => t + dibayar(b), 0) + ss.reduce((t, x) => t + num(x.realisasi), 0);
+  return { rencana, bayar, belum: Math.max(0, rencana - bayar) };
+}
 function totals() {
   const bd = S.bd, ss = S.ss;
   const rencana = bd.reduce((a, b) => a + num(b.estimasi), 0) + ss.reduce((a, b) => a + num(b.budget), 0);
@@ -341,24 +349,32 @@ function vDashboard() {
       `<div class="card" style="max-width:560px"><p>Template berisi sekitar 150 baris usulan awal (bisa diubah atau dihapus). Tanggal acara dan dana diisi di menu Pengaturan.</p><button class="btn" data-seed ${seeding ? "disabled" : ""}>Mulai dari template</button> <span class="muted" data-seedmsg></span></div>`;
   const tl = pd(m.tglLamaran), ta = pd(m.tglAkad);
   const cd = (d, lab) => `<div class="card count stat"><div class="lab">Hitung mundur ${lab}</div><div class="val">${d ? (dayDiff(d) >= 0 ? dayDiff(d) + " hari" : "terlaksana") : "-"}</div><div class="note">${d ? fmtD(d) : "isi tanggal di Pengaturan"}</div></div>`;
-  const done = S.ck.filter(t => t.status === "Sudah").length, tot = S.ck.length, pct = tot ? Math.round(done / tot * 100) : 0;
-  const perAcara = a => { const l = S.ck.filter(t => t.acara === a), d = l.filter(t => t.status === "Sudah").length; return l.length ? Math.round(d / l.length * 100) : 0; };
-  const T = totals(), anggaran = num(m.anggaran), dana = num(m.dana), cad = num(m.cadangan);
-  const kurang = T.rencana - dana;
+  const cad = num(m.cadangan);
+  const blok = (acr, judul, tgl, ang, dana) => {
+    const T = totalsBy(acr), ck = S.ck.filter(t => t.acara === acr), ckd = ck.filter(t => t.status === "Sudah").length;
+    const pct = T.rencana ? Math.min(100, Math.round(T.bayar / T.rencana * 100)) : 0, sisaAng = ang - T.rencana, kurang = T.belum - dana;
+    const hari = tgl ? (dayDiff(tgl) >= 0 ? "H-" + dayDiff(tgl) + " hari · " + fmtD(tgl) : "terlaksana · " + fmtD(tgl)) : "tanggal belum diisi";
+    const baris = (l, v, cls, note) => `<div class="row"><span>${l}${note ? `<div class="muted" style="font-size:11px">${note}</div>` : ""}</span><b class="${cls || ""}" style="white-space:nowrap">${v}</b></div>`;
+    const kd = T.belum === 0 ? [rp(0), "var(--green)", "semua biaya sudah lunas"] : !dana ? ["-", "var(--mute)", "isi dana tersedia di Pengaturan"] : kurang > 0 ? [rp(kurang), "var(--red)", "belum dibayar dikurangi dana tersedia"] : ["Cukup", "var(--green)", "dana tersedia melebihi yang belum dibayar sebesar " + rp(-kurang)];
+    return `<div class="card"><div class="row" style="margin-top:0"><h3 style="margin:0">${judul}</h3><span class="muted">${hari}</span></div>
+      <div class="bar est" style="margin:8px 0 2px"><i style="width:${pct}%"></i></div><div class="muted" style="font-size:11px;margin-bottom:6px">${pct}% dari rencana biaya sudah dibayar</div>
+      ${baris("Anggaran", ang ? rp(ang) : "belum diisi")}
+      ${baris("Rencana biaya", rp(T.rencana), "", "harga di nota bila sudah ada, selain itu estimasi")}
+      ${baris("Sudah dibayar", rp(T.bayar))}
+      ${baris("Belum dibayar", rp(T.belum))}
+      ${ang ? baris(sisaAng >= 0 ? "Sisa anggaran" : "Melebihi anggaran", rp(Math.abs(sisaAng)), sisaAng >= 0 ? "" : "late", "anggaran dikurangi rencana biaya") : ""}
+      ${baris("Dana tersedia", dana ? rp(dana) : "belum diisi")}
+      <div class="row" style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px"><span><b>Kurang dana</b><div class="muted" style="font-size:11px">${kd[2]}</div></span><b style="font-size:18px;color:${kd[1]}">${kd[0]}</b></div>
+      <div class="muted" style="margin-top:8px;font-size:12px">Checklist: ${ckd} dari ${ck.length} tugas selesai</div></div>`;
+  };
   const up = S.ck.filter(t => t.status !== "Sudah").map(t => ({ t, d: effDeadline(t) })).filter(x => x.d).sort((a, b) => a.d - b.d).slice(0, 6);
   const upB = S.bd.filter(b => b.deadline && sisa(b) > 0).map(b => ({ b, d: pd(b.deadline) })).sort((a, b) => a.d - b.d).slice(0, 4);
   const kat = {}; S.bd.forEach(b => { const k = b.kategori || "Lainnya"; kat[k] = kat[k] || { e: 0, r: 0 }; kat[k].e += num(b.estimasi); kat[k].r += num(b.realisasi); });
   const kv = Object.entries(kat).filter(([, v]) => v.e || v.r).sort((a, b) => b[1].e - a[1].e).slice(0, 8), mx = Math.max(1, ...kv.map(([, v]) => Math.max(v.e, v.r)));
   const kursi = S.tm.reduce((a, t) => a + num(t.kursi), 0), cpp = S.tm.filter(t => t.sisi === "CPP").reduce((a, t) => a + num(t.kursi), 0), cpw = S.tm.filter(t => t.sisi === "CPW").reduce((a, t) => a + num(t.kursi), 0);
   return head("Dashboard", `${esc(m.pria)} &amp; ${esc(m.wanita)}`) +
-    `<div class="grid g4">${cd(tl, "lamaran")}${cd(ta, "akad / nikah")}
-      <div class="card stat" style="display:flex;gap:14px;align-items:center"><div class="donut" style="background:conic-gradient(var(--sage-d) 0 ${pct}%,var(--cream-2) 0)"><span>${pct}%</span></div><div><div class="lab">Checklist</div><div class="note">${done} dari ${tot} tugas selesai</div><div class="note">Lamaran ${perAcara("Lamaran")}% · Nikah ${perAcara("Pernikahan")}%</div></div></div>
-      <div class="card stat"><div class="lab">Dana tersedia</div><div class="val">${rp(dana)}</div><div class="note">Anggaran: ${anggaran ? rp(anggaran) : "belum diisi"}</div></div></div>
-    <div class="grid g4" style="margin-top:12px">
-      <div class="card stat"><div class="lab">Rencana biaya</div><div class="val">${rp(T.rencana)}</div><div class="note">budget + seserahan &amp; mahar</div></div>
-      <div class="card stat"><div class="lab">Realisasi</div><div class="val">${rp(T.real)}</div><div class="note">harga yang sudah pasti</div></div>
-      <div class="card stat"><div class="lab">Sudah dibayar</div><div class="val">${rp(T.bayar)}</div><div class="note">Sisa pembayaran budget: ${rp(T.sisaB)}</div></div>
-      <div class="card stat"><div class="lab">${kurang > 0 ? "Kurang dana" : "Lebih dana"}</div><div class="val" style="color:${kurang > 0 ? "var(--red)" : "var(--green)"}">${rp(Math.abs(kurang))}</div><div class="note">Cadangan tabungan berdua: ${rp(cad)}${kurang > 0 && cad ? " (pakai setelah dibicarakan berdua)" : ""}</div></div></div>
+    `<div class="grid g2">${blok("Lamaran", "Lamaran", tl, num(m.anggaranLamaran), num(m.danaLamaran))}${blok("Pernikahan", "Pernikahan", ta, num(m.anggaranNikah), num(m.danaNikah))}</div>
+    ${cad ? `<div class="card" style="margin-top:12px"><span class="muted">Cadangan tabungan berdua:</span> <b>${rp(cad)}</b> <span class="muted">(tidak dihitung dalam dana tersedia; dipakai bila dana kurang, setelah dibicarakan berdua)</span></div>` : ""}
     <div class="grid g2" style="margin-top:12px">
       <div class="card"><h3 style="margin-bottom:8px">Tenggat terdekat</h3>${up.length || upB.length ? up.map(x => `<div class="row"><span>${esc(x.t.judul)} <span class="pill k">${esc(x.t.acara)}</span></span><span class="${dayDiff(x.d) < 0 ? "late" : "muted"}">${fmtD(x.d)}${dayDiff(x.d) < 0 ? " (lewat)" : ""}</span></div>`).join("") + upB.map(x => `<div class="row"><span>Lunasi: ${esc(x.b.item)} <span class="pill r">${rp(sisa(x.b))}</span></span><span class="${dayDiff(x.d) < 0 ? "late" : "muted"}">${fmtD(x.d)}</span></div>`).join("") : `<div class="empty">Belum ada tenggat. Isi tanggal acara di Pengaturan.</div>`}</div>
       <div class="card"><h3 style="margin-bottom:8px">Budget per kategori</h3>${kv.length ? kv.map(([k, v]) => `<div style="margin:8px 0"><div class="row" style="margin:0 0 3px"><span>${esc(k)}</span><span class="muted">${rp(v.e)}${v.r ? " → " + rp(v.r) : ""}</span></div><div class="bar est"><i style="width:${v.e / mx * 100}%"></i></div>${v.r ? `<div class="bar real" style="margin-top:3px"><i style="width:${v.r / mx * 100}%"></i></div>` : ""}</div>`).join("") + `<div class="muted" style="font-size:11px">Muda = estimasi, marun = realisasi</div>` : `<div class="empty">Isi estimasi di menu Budget.</div>`}</div></div>
@@ -468,10 +484,12 @@ function vPengaturan() {
       <label>Calon pengantin wanita<input name="wanita" value="${esc(m.wanita)}"></label>
       <label>Tanggal lamaran<input type="date" name="tglLamaran" value="${esc(m.tglLamaran)}"></label>
       <label>Tanggal akad / nikah<input type="date" name="tglAkad" value="${esc(m.tglAkad)}"></label>
-      <label>Anggaran total (Rp)<input type="number" min="0" name="anggaran" value="${num(m.anggaran) || ""}"></label>
-      <label>Dana tersedia, uang pribadi (Rp)<input type="number" min="0" name="dana" value="${num(m.dana) || ""}"></label>
+      <label>Anggaran lamaran (Rp)<input type="number" min="0" name="anggaranLamaran" value="${num(m.anggaranLamaran) || ""}"></label>
+      <label>Dana tersedia untuk lamaran (Rp)<input type="number" min="0" name="danaLamaran" value="${num(m.danaLamaran) || ""}"></label>
+      <label>Anggaran pernikahan (Rp)<input type="number" min="0" name="anggaranNikah" value="${num(m.anggaranNikah) || ""}"></label>
+      <label>Dana tersedia untuk pernikahan (Rp)<input type="number" min="0" name="danaNikah" value="${num(m.danaNikah) || ""}"></label>
       <label>Cadangan: tabungan berdua (Rp)<input type="number" min="0" name="cadangan" value="${num(m.cadangan) || ""}"></label></div>
-      <p class="muted" style="margin-bottom:0">Cadangan tabungan berdua tidak dihitung sebagai dana tersedia. Pakai bila dana kurang, setelah dibicarakan berdua.</p></div>
+      <p class="muted" style="margin-bottom:0">Dana tersedia adalah uang yang masih ada sekarang untuk acara itu (setelah dikurangi yang sudah dibayar). Cadangan tabungan berdua tidak dihitung sebagai dana tersedia; dipakai bila dana kurang, setelah dibicarakan berdua.</p></div>
     <div class="card" style="margin-top:12px"><h3 style="margin-bottom:6px">Penyimpanan data</h3>
       <p class="muted" style="margin-top:0">Status: <b>${MODE === "srv" ? "terhubung ke server XAMPP (MySQL)" : "hanya di browser ini"}</b>. Alamat server (kosongkan untuk bawaan):</p>
       <input id="apiurl" style="width:100%" placeholder="http://localhost/planner/api.php" value="${esc(localStorage.getItem(API_KEY) || "")}">
@@ -482,7 +500,7 @@ function vPengaturan() {
       <div class="dact" style="justify-content:flex-start"><button class="btn ghost" data-bk="make">Buat salinan</button><button class="btn ghost" data-bk="copy">Salin teks</button><button class="btn" data-bk="load">Muat dari teks</button></div><div class="dact" style="justify-content:flex-start;margin-top:8px"><button class="btn" data-bk="file">Simpan file cadangan (dengan foto)</button><label class="btn ghost lbtn">Muat dari file<input type="file" id="bkf" accept="application/json,.json" hidden></label></div></div>`;
 }
 const vPanduan = () => head("Panduan", "") + `<div class="card"><ol style="line-height:1.8;margin:0;padding-left:20px">
-  <li>Buka <b>Pengaturan</b>, isi tanggal lamaran, tanggal akad, anggaran, dana tersedia, dan cadangan tabungan berdua.</li>
+  <li>Buka <b>Pengaturan</b>, isi tanggal lamaran, tanggal akad, anggaran dan dana tersedia untuk masing-masing acara, serta cadangan tabungan berdua.</li>
   <li>Di <b>Checklist</b>, deadline terisi otomatis dari tanggal acara (H-minus). Ganti status lewat dropdown di tiap tugas.</li>
   <li>Di <b>Budget</b>, isi estimasi, realisasi, DP, dan deadline pelunasan. Status Lunas otomatis dianggap dibayar penuh.</li>
   <li><b>Seserahan &amp; Mahar</b>, <b>Vendor</b>, <b>Tamu</b>, dan <b>Rundown</b> diisi sesuai kebutuhan; semua angka tampil di Dashboard.</li>
@@ -526,7 +544,7 @@ async function importData(j) {
 }
 function openForm(c, id) {
   const ent = E[c], it = id ? S[c].find(x => x.id === id) : null;
-  const def = { ck: { acara: "Lamaran", status: "Belum", prioritas: "Sedang", kategori: "Lainnya" }, bd: { acara: "Pernikahan", status: "Belum bayar", kategori: "Lainnya" }, vd: { status: "Survey", acara: "Keduanya" }, tm: { sisi: "CPP", acara: "Semua", undangan: "Cetak", kursi: 1, kirim: "Belum", hadir: "Belum" }, rd: { acara: "Lamaran" }, ss: { kategori: "Lainnya", status: "Belum" } }[c] || {};
+  const def = { ck: { acara: "Lamaran", status: "Belum", prioritas: "Sedang", kategori: "Lainnya" }, bd: { acara: "Pernikahan", status: "Belum bayar", kategori: "Lainnya" }, vd: { status: "Survey", acara: "Keduanya" }, tm: { sisi: "CPP", acara: "Semua", undangan: "Cetak", kursi: 1, kirim: "Belum", hadir: "Belum" }, rd: { acara: "Lamaran" }, ss: { acara: "Pernikahan", kategori: "Lainnya", status: "Belum" } }[c] || {};
   const v = it || def;
   const field = f => { const val = v[f.k] ?? ""; let inp;
     if (f.t === "sel") inp = `<select name="${f.k}">${opts(f.o, val)}</select>`;
